@@ -1,0 +1,26 @@
+# Секреты и ключи — НИКОГДА не коммитить
+.env
+.env.*
+*.key
+*.pem
+*.seed
+*mnemonic*
+*wallet*.json
+
+# База данных и локальное состояние бота
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# ОС / редактор
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

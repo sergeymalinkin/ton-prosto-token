@@ -1,6 +1,7 @@
 # Секреты и ключи — НИКОГДА не коммитить
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 *.seed

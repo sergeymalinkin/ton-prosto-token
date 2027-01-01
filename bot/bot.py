@@ -41,15 +41,47 @@ def build_main_keyboard(is_owner: bool = False) -> Dict[str, Any]:
     }
 
 
-def build_airdrop_inline_keyboard(req_id: int) -> Dict[str, Any]:
-    return {
-        "inline_keyboard": [
+def build_jetton_transfer_url(
+    recipient: str,
+    jetton_master: str,
+    amount_tokens: float,
+    decimals: int = 9,
+) -> str:
+    """HTTPS deep-link для Tonkeeper с предзаполненным переводом Jetton."""
+    raw_amount = int(round(float(amount_tokens) * (10 ** decimals)))
+    return (
+        f"https://app.tonkeeper.com/transfer/{recipient.strip()}"
+        f"?jetton={jetton_master.strip()}&amount={raw_amount}"
+    )
+
+
+def build_airdrop_inline_keyboard(
+    req_id: int,
+    wallet_address: str = "",
+    jetton_master: str = "",
+    decimals: int = 9,
+) -> Dict[str, Any]:
+    rows = []
+    if is_valid_ton_address(wallet_address) and jetton_master:
+        rows.append(
             [
-                {"text": f"✅ Отправил #{req_id}", "callback_data": f"approve:{req_id}"},
-                {"text": f"❌ Отклонить #{req_id}", "callback_data": f"reject:{req_id}"},
+                {
+                    "text": "💸 50 PRST",
+                    "url": build_jetton_transfer_url(wallet_address, jetton_master, 50, decimals),
+                },
+                {
+                    "text": "💸 100 PRST",
+                    "url": build_jetton_transfer_url(wallet_address, jetton_master, 100, decimals),
+                },
             ]
+        )
+    rows.append(
+        [
+            {"text": f"✅ Отправил #{req_id}", "callback_data": f"approve:{req_id}"},
+            {"text": f"❌ Отклонить #{req_id}", "callback_data": f"reject:{req_id}"},
         ]
-    }
+    )
+    return {"inline_keyboard": rows}
 
 
 class BotHandlers:
@@ -395,7 +427,16 @@ def run_polling() -> None:
                                 f"Адрес: <code>{wallet}</code>\n"
                                 f"За что: {note}"
                             )
-                            tg.send_message(chat_id, card, reply_markup=build_airdrop_inline_keyboard(r["id"]))
+                            tg.send_message(
+                                chat_id,
+                                card,
+                                reply_markup=build_airdrop_inline_keyboard(
+                                    r["id"],
+                                    wallet_address=r.get("wallet_address") or "",
+                                    jetton_master=cfg.jetton_master,
+                                    decimals=cfg.decimals,
+                                ),
+                            )
                     continue
 
                 prev_pending = {r["id"] for r in db.list_pending_airdrops(limit=100)}
@@ -420,7 +461,16 @@ def run_polling() -> None:
                                 f"Адрес: <code>{wallet}</code>\n"
                                 f"За что: {note}"
                             )
-                            tg.send_message(cfg.owner_id, alert, reply_markup=build_airdrop_inline_keyboard(r["id"]))
+                            tg.send_message(
+                                cfg.owner_id,
+                                alert,
+                                reply_markup=build_airdrop_inline_keyboard(
+                                    r["id"],
+                                    wallet_address=r.get("wallet_address") or "",
+                                    jetton_master=cfg.jetton_master,
+                                    decimals=cfg.decimals,
+                                ),
+                            )
         except urllib.error.URLError as exc:
             LOG.warning("Network error: %s", exc)
             time.sleep(3)

@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from bot import BotHandlers
+from bot import BotHandlers, build_airdrop_inline_keyboard, build_jetton_transfer_url
 from config import Config
 from db import Database
 from ton_client import (
@@ -166,6 +166,14 @@ class TestBotHandlers(unittest.TestCase):
         self.assertIn("одобрена", ok)
         self.assertIn("пуста", self.handlers.handle_text(42, "/queue"))
         self.assertIn("не найдена", self.handlers.handle_text(42, "/reject 1"))
+
+    def test_transfer_deeplink_buttons(self) -> None:
+        url = build_jetton_transfer_url(VALID_TESTNET, VALID_TESTNET, 100, 9)
+        self.assertTrue(url.startswith("https://app.tonkeeper.com/transfer/"))
+        self.assertIn("amount=100000000000", url)
+        kb = build_airdrop_inline_keyboard(1, wallet_address=VALID_TESTNET, jetton_master=VALID_TESTNET, decimals=9)
+        self.assertEqual(len(kb["inline_keyboard"]), 2)
+        self.assertEqual(kb["inline_keyboard"][0][1]["text"], "💸 100 PRST")
 
 
 if __name__ == "__main__":

@@ -151,6 +151,17 @@ class Database:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def update_airdrop_status(self, request_id: int, status: str) -> bool:
+        """Обновляет статус заявки на раздачу (approved / rejected)."""
+        if status not in ("approved", "rejected"):
+            raise ValueError("Invalid airdrop status")
+        with self.conn:
+            cur = self.conn.execute(
+                "UPDATE airdrop_requests SET status = ? WHERE id = ? AND status = 'pending'",
+                (status, int(request_id)),
+            )
+            return cur.rowcount > 0
+
     def get_stats(self, min_club_balance: float) -> Dict[str, int]:
         total_users = self.conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         linked_wallets = self.conn.execute(

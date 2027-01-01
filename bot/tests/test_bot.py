@@ -145,6 +145,23 @@ class TestBotHandlers(unittest.TestCase):
         self.assertIn("Участников всего: <b>2</b>", stats)
         self.assertIn("Заявок в очереди: <b>1</b>", stats)
 
+    def test_queue_approve_reject_owner_only(self) -> None:
+        self.handlers.handle_text(10, f"/wallet {VALID_TESTNET}", username="bob")
+        self.handlers.handle_text(10, "/airdrop тест раздачи", username="bob")
+
+        self.assertIn("только владельцу", self.handlers.handle_text(10, "/queue"))
+        self.assertIn("только владельцу", self.handlers.handle_text(10, "/approve 1"))
+
+        q = self.handlers.handle_text(42, "/queue")
+        self.assertIn("#1", q)
+        self.assertIn("@bob", q)
+        self.assertIn(VALID_TESTNET, q)
+
+        ok = self.handlers.handle_text(42, "/approve 1")
+        self.assertIn("одобрена", ok)
+        self.assertIn("пуста", self.handlers.handle_text(42, "/queue"))
+        self.assertIn("не найдена", self.handlers.handle_text(42, "/reject 1"))
+
 
 if __name__ == "__main__":
     unittest.main()

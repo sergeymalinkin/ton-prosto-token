@@ -100,6 +100,15 @@ class BotHandlers:
         if msg == "/stats":
             return self._cmd_stats(user_id)
 
+        if msg == "/queue":
+            return self._cmd_queue(user_id)
+
+        if msg.startswith("/approve "):
+            return self._cmd_airdrop_decision(user_id, msg.split(None, 1)[1].strip(), "approved")
+
+        if msg.startswith("/reject "):
+            return self._cmd_airdrop_decision(user_id, msg.split(None, 1)[1].strip(), "rejected")
+
         return (
             "Не понял команду. Выбери кнопку ниже или нажми /help."
         )
@@ -207,6 +216,40 @@ class BotHandlers:
             f"• Заявок в очереди: <b>{s['pending_airdrops']}</b>\n"
             f"• Одобрено раздач: <b>{s['approved_airdrops']}</b>"
         )
+
+    def _is_owner(self, user_id: int) -> bool:
+        return bool(self.config.owner_id and user_id == self.config.owner_id)
+
+    def _cmd_queue(self, user_id: int) -> str:
+        if self.config.owner_id and not self._is_owner(user_id):
+            return "Команда /queue доступна только владельцу."
+        rows = self.db.list_pending_airdrops(limit=20)
+        if not rows:
+            return "Очередь заявок на раздачу пока пуста."
+        lines = ["<b>Очередь на раздачу:</b>"]
+        for r in rows:
+            who = f"@{r['username']}" if r.get("username") else f"id:{r['telegram_id']}"
+            wallet = r.get("wallet_address") or "кошелёк не привязан"
+            note = (r.get("note") or "").replace("<", "&lt;").replace(">", "&gt;")
+            lines.append(
+                f"\n<b>#{r['id']}</b> · {who}\n"
+                f"Адрес: <code>{wallet}</code>\n"
+                f"За что: {note}\n"
+                f"Отметить: <code>/approve {r['id']}</code> · <code>/reject {r['id']}</code>"
+            )
+        return "\n".join(lines)
+
+    def _cmd_airdrop_decision(self, user_id: int, raw_id: str, new_status: str) -> str:
+        if self.config.owner_id and not self._is_owner(user_id):
+            return "Команда доступна только владельцу."
+        if not raw_id.isdigit():
+            return "Укажи номер заявки, например: <code>/approve 1</code>"
+        req_id = int(raw_id)
+        ok = self.db.update_airdrop_status(req_id, new_status)
+        if not ok:
+            return f"Заявка #{req_id} не найдена в активной очереди."
+        label = "одобрена (отправлена) ✅" if new_status == "approved" else "отклонена"
+        return f"Заявка #{req_id} {label}."
 
 
 class TelegramApi:

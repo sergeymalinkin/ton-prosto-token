@@ -19,6 +19,7 @@
 
 ## Адреса в Mainnet (Этап 3)
 
+- **Страница-визитка:** [malinkin.pro/prosto/](https://malinkin.pro/prosto/)
 - **Telegram-бот сообщества:** [@malinkin_prosto_bot](https://t.me/malinkin_prosto_bot)
 - **Jetton Master (контракт токена):** `EQCyjHzirkd9qycZwOIHYi2GqZ3W5KVVC3BmsK5h62ORgUso` ([Tonviewer](https://tonviewer.com/EQCyjHzirkd9qycZwOIHYi2GqZ3W5KVVC3BmsK5h62ORgUso))
 - **Логотип (публичный HTTPS):** `https://malinkin.pro/images/prosto-logo-256.png`

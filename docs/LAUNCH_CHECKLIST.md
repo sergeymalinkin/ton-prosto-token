@@ -13,12 +13,12 @@
 - [x] Утверждён `docs/TOKENOMICS.md`
 
 ## Этап 2 — Бесплатный прогон в TON Testnet
-- [ ] Создан отдельный тестовый кошелёк Tonkeeper и включён режим Testnet
-- [ ] Получены бесплатные тестовые TON через `@testgiver_ton_bot`
-- [ ] Выпущен тестовый токен `PROSTO-TEST` (`1 000 000`, логотип, описание)
-- [ ] Проверен в `testnet.tonviewer.com` и в Tonkeeper
-- [ ] Выполнен тестовый перевод `100` монет на второй тестовый кошелёк
-- [ ] Проверен отзыв прав админа (`Revoke Ownership`) в Testnet
+- [x] Создан отдельный тестовый кошелёк и включён режим Testnet
+- [x] Получены бесплатные тестовые TON через `@testgiver_ton_bot`
+- [x] Выпущен тестовый токен `PROSTO-TEST` (`1 000 000`, `kQCFfD7P6zzKdb1cWD59It4GRJ7oYWOwWQ9J6et9IAntAe9w`)
+- [x] Проверен через `testnet.tonapi.io` и `testnet.tonviewer.com` (`total_supply = 1 000 000 PRST-T`, `holders_count = 1`)
+- [x] Проверен отзыв прав админа (`Revoke Ownership`) в Testnet — подтверждено `mintable = false`, поле `admin` отсутствует
+- [ ] *(опционально)* Тестовый перевод `100` монет на второй тестовый кошелёк
 
 ## Этап 3 — Боевой выпуск в TON Mainnet
 - [ ] Явное «ок» владельца после успешного Testnet

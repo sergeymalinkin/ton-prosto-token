@@ -1,0 +1,298 @@
+"""Telegram-бот сообщества PROSTO (PRST) — Python 3 stdlib + SQLite."""
+from __future__ import annotations
+
+import json
+import logging
+import sys
+import time
+import urllib.error
+import urllib.request
+from typing import Any, Callable, Dict, Optional
+
+try:
+    from .config import Config
+    from .db import Database
+    from .ton_client import TonApiError, TonClient, is_valid_ton_address, passes_club_threshold
+except ImportError:
+    from config import Config
+    from db import Database
+    from ton_client import TonApiError, TonClient, is_valid_ton_address, passes_club_threshold
+
+LOG = logging.getLogger("ton_club_bot")
+
+
+def _format_num(value: float) -> str:
+    if value == int(value):
+        return f"{int(value):,}".replace(",", " ")
+    return f"{value:,.2f}".replace(",", " ")
+
+
+def build_main_keyboard() -> Dict[str, Any]:
+    return {
+        "keyboard": [
+            [{"text": "🔗 Привязать кошелёк"}, {"text": "💰 Мой баланс"}],
+            [{"text": "🚪 Закрытый клуб"}, {"text": "🎁 Заявка на раздачу"}],
+        ],
+        "resize_keyboard": True,
+    }
+
+
+class BotHandlers:
+    """Чистая логика обработки сообщений (удобно покрывать unit-тестами)."""
+
+    def __init__(
+        self,
+        config: Config,
+        db: Database,
+        ton: TonClient,
+        invite_creator: Optional[Callable[[], str]] = None,
+    ) -> None:
+        self.config = config
+        self.db = db
+        self.ton = ton
+        self._invite_creator = invite_creator
+
+    def handle_text(
+        self,
+        user_id: int,
+        text: str,
+        username: Optional[str] = None,
+        first_name: Optional[str] = None,
+    ) -> str:
+        self.db.upsert_user(user_id, username=username, first_name=first_name)
+        msg = (text or "").strip()
+
+        if msg in ("/start", "/help"):
+            return self._cmd_start()
+
+        if msg == "🔗 Привязать кошелёк" or msg == "/wallet":
+            return (
+                "Отправь свой адрес TON одной строкой:\n"
+                "<code>/wallet UQ...</code>\n\n"
+                "Seed-фразу (12/24 слова) и приватные ключи бот <b>никогда</b> не спрашивает."
+            )
+
+        if msg.startswith("/wallet "):
+            address = msg.split(None, 1)[1].strip()
+            return self._cmd_set_wallet(user_id, address)
+
+        if is_valid_ton_address(msg):
+            return self._cmd_set_wallet(user_id, msg)
+
+        if msg in ("/balance", "💰 Мой баланс"):
+            return self._cmd_balance(user_id)
+
+        if msg in ("/club", "🚪 Закрытый клуб"):
+            return self._cmd_club(user_id)
+
+        if msg in ("/airdrop", "🎁 Заявка на раздачу"):
+            return (
+                "Чтобы оставить заявку на бесплатную раздачу за активность, напиши:\n"
+                "<code>/airdrop коротко, что сделал (вопрос, отзыв, помощь)</code>\n\n"
+                "Все заявки проверяются вручную — автоматической раздачи с кошелька нет."
+            )
+
+        if msg.startswith("/airdrop "):
+            note = msg.split(None, 1)[1].strip()
+            return self._cmd_airdrop(user_id, note)
+
+        if msg == "/stats":
+            return self._cmd_stats(user_id)
+
+        return (
+            "Не понял команду. Выбери кнопку ниже или нажми /help."
+        )
+
+    def _cmd_start(self) -> str:
+        return (
+            f"<b>{self.config.token_name} ({self.config.token_symbol})</b> — клубный знак сообщества Сергея Малинкина на TON.\n\n"
+            "• Без допечатки (права админа отозваны навсегда)\n"
+            "• Бесплатные раздачи за активность и участие\n"
+            f"• Пропуск в закрытый клуб от <b>{_format_num(self.config.min_club_balance)} {self.config.token_symbol}</b>\n\n"
+            "Выбери действие кнопками ниже.\n\n"
+            f"<i>{self.config.disclaimer}</i>"
+        )
+
+    def _cmd_set_wallet(self, user_id: int, address: str) -> str:
+        if not is_valid_ton_address(address):
+            return (
+                "Похоже, адрес TON указан с ошибкой.\n"
+                "Он должен начинаться на <code>UQ</code>, <code>EQ</code>, <code>kQ</code> или <code>0Q</code> (48 символов)."
+            )
+        self.db.set_wallet(user_id, address)
+        return (
+            f"Кошелёк привязан:\n<code>{address}</code>\n\n"
+            "Теперь можно проверить баланс кнопкой «💰 Мой баланс»."
+        )
+
+    def _cmd_balance(self, user_id: int) -> str:
+        user = self.db.get_user(user_id)
+        if not user or not user.get("wallet_address"):
+            return "Сначала привяжи кошелёк: отправь <code>/wallet UQ...</code>"
+        wallet = user["wallet_address"]
+        try:
+            balance = self.ton.get_jetton_balance(wallet)
+        except TonApiError as exc:
+            LOG.warning("TON API error for %s: %s", wallet, exc)
+            return "Не удалось связаться с TON API. Попробуй чуть позже."
+
+        self.db.update_balance(user_id, balance)
+        status = (
+            "✅ Порог клуба пройден!"
+            if passes_club_threshold(balance, self.config.min_club_balance)
+            else f"До закрытого клуба нужно минимум {_format_num(self.config.min_club_balance)} {self.config.token_symbol}."
+        )
+        return (
+            f"Твой баланс: <b>{_format_num(balance)} {self.config.token_symbol}</b>\n"
+            f"Адрес: <code>{wallet}</code>\n\n{status}"
+        )
+
+    def _cmd_club(self, user_id: int) -> str:
+        user = self.db.get_user(user_id)
+        if not user or not user.get("wallet_address"):
+            return "Сначала привяжи кошелёк: отправь <code>/wallet UQ...</code>"
+        wallet = user["wallet_address"]
+        try:
+            balance = self.ton.get_jetton_balance(wallet)
+        except TonApiError:
+            return "Не удалось проверить баланс в TON API. Попробуй через минуту."
+
+        self.db.update_balance(user_id, balance)
+        if not passes_club_threshold(balance, self.config.min_club_balance):
+            return (
+                f"Сейчас на кошельке <b>{_format_num(balance)} {self.config.token_symbol}</b>.\n"
+                f"Вход в закрытый клуб открывается от <b>{_format_num(self.config.min_club_balance)} {self.config.token_symbol}</b>."
+            )
+
+        if not self._invite_creator:
+            return (
+                f"✅ Баланс <b>{_format_num(balance)} {self.config.token_symbol}</b> подтверждён!\n"
+                "Закрытый чат скоро подключим — одноразовая ссылка появится здесь."
+            )
+
+        try:
+            link = self._invite_creator()
+        except Exception as exc:  # pragma: no cover - network safety
+            LOG.error("Failed to create invite link: %s", exc)
+            return "Баланс подтверждён, но не удалось выдать ссылку. Напиши администратору."
+
+        self.db.mark_club_invite_issued(user_id)
+        return (
+            f"✅ Доступ подтверждён ({_format_num(balance)} {self.config.token_symbol})!\n"
+            f"Твоя одноразовая ссылка в клуб:\n{link}"
+        )
+
+    def _cmd_airdrop(self, user_id: int, note: str) -> str:
+        created, reason = self.db.create_airdrop_request(user_id, "community_activity", note)
+        if reason == "empty_note":
+            return "Опиши коротко свою активность после команды <code>/airdrop ...</code>"
+        if not created and reason == "duplicate":
+            return "У тебя уже есть активная заявка в очереди. Дождись ручной проверки владельцем."
+        return (
+            "Заявка на бесплатную раздачу сохранена в очередь ✅\n"
+            "Владелец проверяет заявки и утверждает раздачу вручную.\n\n"
+            f"<i>{self.config.disclaimer}</i>"
+        )
+
+    def _cmd_stats(self, user_id: int) -> str:
+        if self.config.owner_id and user_id != self.config.owner_id:
+            return "Команда /stats доступна только владельцу."
+        s = self.db.get_stats(self.config.min_club_balance)
+        return (
+            f"<b>Статистика {self.config.token_name} ({self.config.token_symbol})</b>\n"
+            f"• Участников всего: <b>{s['total_users']}</b>\n"
+            f"• Привязали кошелёк: <b>{s['linked_wallets']}</b>\n"
+            f"• Прошли порог клуба (≥{_format_num(self.config.min_club_balance)}): <b>{s['club_eligible']}</b>\n"
+            f"• Заявок в очереди: <b>{s['pending_airdrops']}</b>\n"
+            f"• Одобрено раздач: <b>{s['approved_airdrops']}</b>"
+        )
+
+
+class TelegramApi:
+    def __init__(self, token: str) -> None:
+        self.base = f"https://api.telegram.org/bot{token}"
+
+    def call(self, method: str, payload: Dict[str, Any], timeout: int = 35) -> Dict[str, Any]:
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.base}/{method}",
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def send_message(self, chat_id: int, text: str, reply_markup: Optional[Dict[str, Any]] = None) -> None:
+        payload: Dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        self.call("sendMessage", payload, timeout=15)
+
+    def create_one_time_invite(self, chat_id: str) -> str:
+        res = self.call(
+            "createChatInviteLink",
+            {"chat_id": chat_id, "member_limit": 1, "name": "PROSTO Club Pass"},
+            timeout=15,
+        )
+        return str(res["result"]["invite_link"])
+
+
+def run_polling() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    cfg = Config.from_env()
+    if not cfg.bot_token:
+        LOG.error("BOT_TOKEN не задан. Скопируй bot/.env.example в bot/.env и заполни локально.")
+        sys.exit(1)
+
+    db = Database(cfg.db_path)
+    ton = TonClient(
+        api_base=cfg.ton_api_base,
+        jetton_master=cfg.jetton_master,
+        decimals=cfg.decimals,
+        api_key=cfg.ton_api_key,
+        cache_ttl_seconds=cfg.cache_ttl_seconds,
+    )
+    tg = TelegramApi(cfg.bot_token)
+    invite_fn = (lambda: tg.create_one_time_invite(cfg.club_chat_id)) if cfg.club_chat_id else None
+    handlers = BotHandlers(cfg, db, ton, invite_creator=invite_fn)
+    keyboard = build_main_keyboard()
+
+    offset = 0
+    LOG.info("Бот %s (%s) запущен. Контракт: %s", cfg.token_name, cfg.token_symbol, cfg.jetton_master)
+    while True:
+        try:
+            updates = tg.call("getUpdates", {"offset": offset, "timeout": 25}, timeout=35)
+            for upd in updates.get("result", []):
+                offset = upd["update_id"] + 1
+                message = upd.get("message")
+                if not message or "text" not in message:
+                    continue
+                user = message.get("from", {})
+                chat_id = message["chat"]["id"]
+                reply = handlers.handle_text(
+                    user_id=user["id"],
+                    text=message["text"],
+                    username=user.get("username"),
+                    first_name=user.get("first_name"),
+                )
+                tg.send_message(chat_id, reply, reply_markup=keyboard)
+        except urllib.error.URLError as exc:
+            LOG.warning("Network error: %s", exc)
+            time.sleep(3)
+        except KeyboardInterrupt:
+            LOG.info("Остановка бота.")
+            break
+        except Exception as exc:
+            LOG.exception("Unexpected error: %s", exc)
+            time.sleep(3)
+    db.close()
+
+
+if __name__ == "__main__":
+    run_polling()

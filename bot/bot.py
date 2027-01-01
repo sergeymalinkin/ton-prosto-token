@@ -28,13 +28,27 @@ def _format_num(value: float) -> str:
     return f"{value:,.2f}".replace(",", " ")
 
 
-def build_main_keyboard() -> Dict[str, Any]:
+def build_main_keyboard(is_owner: bool = False) -> Dict[str, Any]:
+    rows = [
+        [{"text": "🔗 Привязать кошелёк"}, {"text": "💰 Мой баланс"}],
+        [{"text": "🚪 Закрытый клуб"}, {"text": "🎁 Заявка на раздачу"}],
+    ]
+    if is_owner:
+        rows.append([{"text": "📋 Очередь"}, {"text": "📊 Статистика"}])
     return {
-        "keyboard": [
-            [{"text": "🔗 Привязать кошелёк"}, {"text": "💰 Мой баланс"}],
-            [{"text": "🚪 Закрытый клуб"}, {"text": "🎁 Заявка на раздачу"}],
-        ],
+        "keyboard": rows,
         "resize_keyboard": True,
+    }
+
+
+def build_airdrop_inline_keyboard(req_id: int) -> Dict[str, Any]:
+    return {
+        "inline_keyboard": [
+            [
+                {"text": f"✅ Отправил #{req_id}", "callback_data": f"approve:{req_id}"},
+                {"text": f"❌ Отклонить #{req_id}", "callback_data": f"reject:{req_id}"},
+            ]
+        ]
     }
 
 
@@ -86,21 +100,21 @@ class BotHandlers:
         if msg in ("/club", "🚪 Закрытый клуб"):
             return self._cmd_club(user_id)
 
-        if msg in ("/airdrop", "🎁 Заявка на раздачу"):
-            return (
-                "Чтобы оставить заявку на бесплатную раздачу за активность, напиши:\n"
-                "<code>/airdrop коротко, что сделал (вопрос, отзыв, помощь)</code>\n\n"
-                "Все заявки проверяются вручную — автоматической раздачи с кошелька нет."
-            )
+        if msg in ("/airdrop", "airdrop", "🎁 Заявка на раздачу"):
+            return self._cmd_airdrop(user_id, "хочу попробовать PROSTO")
 
         if msg.startswith("/airdrop "):
             note = msg.split(None, 1)[1].strip()
             return self._cmd_airdrop(user_id, note)
 
-        if msg == "/stats":
+        if msg.lower().startswith("airdrop "):
+            note = msg.split(None, 1)[1].strip()
+            return self._cmd_airdrop(user_id, note)
+
+        if msg in ("/stats", "📊 Статистика"):
             return self._cmd_stats(user_id)
 
-        if msg == "/queue":
+        if msg in ("/queue", "📋 Очередь"):
             return self._cmd_queue(user_id)
 
         if msg.startswith("/approve "):
@@ -193,14 +207,21 @@ class BotHandlers:
         )
 
     def _cmd_airdrop(self, user_id: int, note: str) -> str:
+        user = self.db.get_user(user_id)
+        if not user or not user.get("wallet_address"):
+            return (
+                "Сначала привяжи свой кошелёк TON (кнопка «🔗 Привязать кошелёк»), "
+                "а потом снова нажми «🎁 Заявка на раздачу»."
+            )
         created, reason = self.db.create_airdrop_request(user_id, "community_activity", note)
         if reason == "empty_note":
             return "Опиши коротко свою активность после команды <code>/airdrop ...</code>"
         if not created and reason == "duplicate":
-            return "У тебя уже есть активная заявка в очереди. Дождись ручной проверки владельцем."
+            return "У тебя уже есть активная заявка в очереди ✅ Дождись ручной проверки владельцем."
         return (
-            "Заявка на бесплатную раздачу сохранена в очередь ✅\n"
-            "Владелец проверяет заявки и утверждает раздачу вручную.\n\n"
+            "Заявка на бесплатную раздачу принята ✅\n"
+            f"Кошелёк: <code>{user['wallet_address']}</code>\n"
+            "Владелец проверит заявку и отправит монеты вручную.\n\n"
             f"<i>{self.config.disclaimer}</i>"
         )
 
@@ -294,6 +315,9 @@ class TelegramApi:
             payload["reply_markup"] = reply_markup
         self.call("sendMessage", payload, timeout=15)
 
+    def answer_callback(self, callback_id: str, text: str) -> None:
+        self.call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text}, timeout=15)
+
     def create_one_time_invite(self, chat_id: str) -> str:
         res = self.call(
             "createChatInviteLink",
@@ -322,7 +346,8 @@ def run_polling() -> None:
     tg = TelegramApi(cfg.bot_token, socks_proxy=cfg.socks_proxy)
     invite_fn = (lambda: tg.create_one_time_invite(cfg.club_chat_id)) if cfg.club_chat_id else None
     handlers = BotHandlers(cfg, db, ton, invite_creator=invite_fn)
-    keyboard = build_main_keyboard()
+    user_kb = build_main_keyboard(is_owner=False)
+    owner_kb = build_main_keyboard(is_owner=True)
 
     offset = 0
     LOG.info("Бот %s (%s) запущен. Контракт: %s", cfg.token_name, cfg.token_symbol, cfg.jetton_master)
@@ -331,18 +356,71 @@ def run_polling() -> None:
             updates = tg.call("getUpdates", {"offset": offset, "timeout": 25}, timeout=35)
             for upd in updates.get("result", []):
                 offset = upd["update_id"] + 1
+                cb = upd.get("callback_query")
+                if cb:
+                    cb_user = cb.get("from", {})
+                    cb_data = cb.get("data", "")
+                    cb_chat_id = cb.get("message", {}).get("chat", {}).get("id")
+                    if cb_data.startswith(("approve:", "reject:")):
+                        action, raw_id = cb_data.split(":", 1)
+                        new_status = "approved" if action == "approve" else "rejected"
+                        res_text = handlers._cmd_airdrop_decision(cb_user.get("id", 0), raw_id, new_status)
+                        tg.answer_callback(cb["id"], res_text[:190])
+                        if cb_chat_id:
+                            tg.send_message(cb_chat_id, res_text, reply_markup=owner_kb)
+                    continue
+
                 message = upd.get("message")
                 if not message or "text" not in message:
                     continue
                 user = message.get("from", {})
+                uid = user["id"]
                 chat_id = message["chat"]["id"]
+                is_owner = bool(cfg.owner_id and uid == cfg.owner_id)
+                kb = owner_kb if is_owner else user_kb
+                text = message["text"]
+
+                # Отдельная кнопка «Очередь» для владельца с inline-кнопками под каждой заявкой
+                if is_owner and text.strip() in ("/queue", "📋 Очередь"):
+                    pending = db.list_pending_airdrops(limit=20)
+                    if not pending:
+                        tg.send_message(chat_id, "Очередь заявок на раздачу пока пуста.", reply_markup=owner_kb)
+                    else:
+                        for r in pending:
+                            who = f"@{r['username']}" if r.get("username") else f"id:{r['telegram_id']}"
+                            wallet = r.get("wallet_address") or "кошелёк не привязан"
+                            note = (r.get("note") or "").replace("<", "&lt;").replace(">", "&gt;")
+                            card = (
+                                f"<b>Заявка #{r['id']}</b> · {who}\n"
+                                f"Адрес: <code>{wallet}</code>\n"
+                                f"За что: {note}"
+                            )
+                            tg.send_message(chat_id, card, reply_markup=build_airdrop_inline_keyboard(r["id"]))
+                    continue
+
+                prev_pending = {r["id"] for r in db.list_pending_airdrops(limit=100)}
                 reply = handlers.handle_text(
-                    user_id=user["id"],
-                    text=message["text"],
+                    user_id=uid,
+                    text=text,
                     username=user.get("username"),
                     first_name=user.get("first_name"),
                 )
-                tg.send_message(chat_id, reply, reply_markup=keyboard)
+                tg.send_message(chat_id, reply, reply_markup=kb)
+
+                # Мгновенное уведомление владельцу о новой заявке
+                if cfg.owner_id:
+                    now_pending = db.list_pending_airdrops(limit=100)
+                    for r in now_pending:
+                        if r["id"] not in prev_pending:
+                            who = f"@{r['username']}" if r.get("username") else f"id:{r['telegram_id']}"
+                            wallet = r.get("wallet_address") or "кошелёк не привязан"
+                            note = (r.get("note") or "").replace("<", "&lt;").replace(">", "&gt;")
+                            alert = (
+                                f"<b>🆕 Новая заявка #{r['id']}</b> · {who}\n"
+                                f"Адрес: <code>{wallet}</code>\n"
+                                f"За что: {note}"
+                            )
+                            tg.send_message(cfg.owner_id, alert, reply_markup=build_airdrop_inline_keyboard(r["id"]))
         except urllib.error.URLError as exc:
             LOG.warning("Network error: %s", exc)
             time.sleep(3)

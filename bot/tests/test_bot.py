@@ -133,9 +133,14 @@ class TestBotHandlers(unittest.TestCase):
         self.assertEqual(self.invites, 1)
 
     def test_airdrop_antiduplicate_and_stats(self) -> None:
-        first = self.handlers.handle_text(10, "/airdrop задал вопрос для выпуска")
+        # Without wallet — polite reminder
+        no_wallet = self.handlers.handle_text(10, "🎁 Заявка на раздачу")
+        self.assertIn("Сначала привяжи", no_wallet)
+
+        self.handlers.handle_text(10, f"/wallet {VALID_TESTNET}")
+        first = self.handlers.handle_text(10, "airdrop задал вопрос для выпуска")
         second = self.handlers.handle_text(10, "/airdrop повторная заявка")
-        self.assertIn("сохранена в очередь", first)
+        self.assertIn("принята", first)
         self.assertIn("уже есть активная заявка", second)
 
         denied = self.handlers.handle_text(10, "/stats")

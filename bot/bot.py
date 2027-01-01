@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import subprocess
 import sys
 import time
 import urllib.error
@@ -209,11 +210,27 @@ class BotHandlers:
 
 
 class TelegramApi:
-    def __init__(self, token: str) -> None:
+    def __init__(self, token: str, socks_proxy: str = "") -> None:
         self.base = f"https://api.telegram.org/bot{token}"
+        self.socks_proxy = socks_proxy.strip()
 
     def call(self, method: str, payload: Dict[str, Any], timeout: int = 35) -> Dict[str, Any]:
         data = json.dumps(payload).encode("utf-8")
+        if self.socks_proxy:
+            cmd = [
+                "curl", "-sS",
+                "--max-time", str(timeout),
+                "-x", self.socks_proxy,
+                "-H", "Content-Type: application/json",
+                "-X", "POST",
+                "--data-binary", "@-",
+                f"{self.base}/{method}",
+            ]
+            proc = subprocess.run(cmd, input=data, capture_output=True, timeout=timeout + 5)
+            if proc.returncode != 0:
+                raise urllib.error.URLError(proc.stderr.decode("utf-8", "replace").strip() or f"curl exit {proc.returncode}")
+            return json.loads(proc.stdout.decode("utf-8"))
+
         req = urllib.request.Request(
             f"{self.base}/{method}",
             data=data,
@@ -257,8 +274,9 @@ def run_polling() -> None:
         decimals=cfg.decimals,
         api_key=cfg.ton_api_key,
         cache_ttl_seconds=cfg.cache_ttl_seconds,
+        socks_proxy=cfg.socks_proxy,
     )
-    tg = TelegramApi(cfg.bot_token)
+    tg = TelegramApi(cfg.bot_token, socks_proxy=cfg.socks_proxy)
     invite_fn = (lambda: tg.create_one_time_invite(cfg.club_chat_id)) if cfg.club_chat_id else None
     handlers = BotHandlers(cfg, db, ton, invite_creator=invite_fn)
     keyboard = build_main_keyboard()

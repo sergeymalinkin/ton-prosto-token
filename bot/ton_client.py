@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -52,6 +53,7 @@ class TonClient:
         api_key: str = "",
         cache_ttl_seconds: int = 60,
         timeout_seconds: int = 12,
+        socks_proxy: str = "",
         fetcher: Optional[Callable[[str, Dict[str, str]], dict]] = None,
     ) -> None:
         self.api_base = api_base.rstrip("/")
@@ -60,10 +62,36 @@ class TonClient:
         self.api_key = api_key.strip()
         self.cache_ttl_seconds = cache_ttl_seconds
         self.timeout_seconds = timeout_seconds
+        self.socks_proxy = socks_proxy.strip()
         self._fetcher = fetcher or self._default_fetch
         self._cache: Dict[str, Tuple[float, float]] = {}
 
     def _default_fetch(self, url: str, headers: Dict[str, str]) -> dict:
+        if self.socks_proxy:
+            cmd = [
+                "curl", "-sS", "-w", "\n%{http_code}",
+                "--max-time", str(self.timeout_seconds),
+                "-x", self.socks_proxy,
+            ]
+            for k, v in headers.items():
+                cmd.extend(["-H", f"{k}: {v}"])
+            cmd.append(url)
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout_seconds + 5)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise TonApiError(str(exc)) from exc
+            if proc.returncode != 0:
+                raise TonApiError(proc.stderr.strip() or f"curl exit {proc.returncode}")
+            body, _, code_str = proc.stdout.rpartition("\n")
+            if code_str.strip() == "404":
+                return {"balance": "0"}
+            if not code_str.strip().startswith("2"):
+                raise TonApiError(f"HTTP {code_str.strip()}")
+            try:
+                return json.loads(body)
+            except json.JSONDecodeError as exc:
+                raise TonApiError(str(exc)) from exc
+
         req = urllib.request.Request(url, headers=headers, method="GET")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:

@@ -29,6 +29,7 @@ class Config:
     cache_ttl_seconds: int
     token_symbol: str
     token_name: str
+    socks_proxy: str = ""
     disclaimer: str = DISCLAIMER
 
     @classmethod
@@ -52,4 +53,5 @@ class Config:
             cache_ttl_seconds=int(os.environ.get("CACHE_TTL_SECONDS", "60") or "60"),
             token_symbol=os.environ.get("TOKEN_SYMBOL", "PRST").strip(),
             token_name=os.environ.get("TOKEN_NAME", "PROSTO").strip(),
+            socks_proxy=os.environ.get("SOCKS_PROXY", "").strip(),
         )

@@ -19,6 +19,7 @@
 
 ## Адреса в Mainnet (Этап 3)
 
+- **Telegram-бот сообщества:** [@malinkin_prosto_bot](https://t.me/malinkin_prosto_bot)
 - **Jetton Master (контракт токена):** `EQCyjHzirkd9qycZwOIHYi2GqZ3W5KVVC3BmsK5h62ORgUso` ([Tonviewer](https://tonviewer.com/EQCyjHzirkd9qycZwOIHYi2GqZ3W5KVVC3BmsK5h62ORgUso))
 - **Логотип (публичный HTTPS):** `https://malinkin.pro/images/prosto-logo-256.png`
 - **Транзакция отзыва прав админа (`Revoke Ownership`, `mintable = false`):** [`6a763fe2...4ea1afa`](https://tonviewer.com/transaction/6a763fe252ee1af5aaa3f2c9e7fd2d5cff5e0084f4409e3e4dfab30874ea1afa)

@@ -26,10 +26,10 @@
 - **Транзакция отзыва прав админа (`Revoke Ownership`, `mintable = false`):** [`6a763fe2...4ea1afa`](https://tonviewer.com/transaction/6a763fe252ee1af5aaa3f2c9e7fd2d5cff5e0084f4409e3e4dfab30874ea1afa)
 - **Транзакция выпуска (`jetton_mint`):** [`5ed5464c...0aea377`](https://tonviewer.com/transaction/5ed5464c33d814b03065338f94018aecf6fa1c221c4c476260c56cfff0aea377)
 - **Транзакция обновления лого (`jetton_change_metadata`):** [`b93a07d7...7cf6fc2`](https://tonviewer.com/transaction/b93a07d7ba3376747ddafd1a1a34be61fe15eb155dae01cc324ce63767cf6fc2)
-- **Сообщество (40% / 400 000):** _адрес будет добавлен после разноса по 4 кошелькам_
-- **Резерв экосистемы (30% / 300 000):** _адрес будет добавлен после разноса по 4 кошелькам_
-- **Резерв развития / ликвидности (20% / 200 000):** _адрес будет добавлен после разноса по 4 кошелькам_
-- **Публичный кошелёк создателя (10% / 100 000):** _адрес будет добавлен после разноса по 4 кошелькам_
+- **Сообщество (40% / 400 000 PRST):** `UQC3hyUxhPGTAKdVMXnSC5G9p-LIEIWSepxH1K98ShyJNAbe` ([Tonviewer](https://tonviewer.com/UQC3hyUxhPGTAKdVMXnSC5G9p-LIEIWSepxH1K98ShyJNAbe))
+- **Резерв экосистемы (30% / 300 000 PRST):** `UQCcP8aYT3PAf52LayzuGlrr7468HXPv9-ILEnbCm4Ey-Y0V` ([Tonviewer](https://tonviewer.com/UQCcP8aYT3PAf52LayzuGlrr7468HXPv9-ILEnbCm4Ey-Y0V))
+- **Резерв развития / ликвидности (20% / 200 000 PRST):** `UQAhzQ2341IrnjWdsK--tVvhpKMN42xNmMsvMS5W9Hjf3K0T` ([Tonviewer](https://tonviewer.com/UQAhzQ2341IrnjWdsK--tVvhpKMN42xNmMsvMS5W9Hjf3K0T))
+- **Публичный кошелёк создателя (10% / 100 000 PRST стартово):** `UQAPEvuCFtEAqq6v7nHGvkSoGSLx5zJ6k6S5CpzgslG-TTXE` ([Tonviewer](https://tonviewer.com/UQAPEvuCFtEAqq6v7nHGvkSoGSLx5zJ6k6S5CpzgslG-TTXE))
 
 ## Структура проекта
 

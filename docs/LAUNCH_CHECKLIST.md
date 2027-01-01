@@ -29,7 +29,7 @@
 - [x] Выполнена проверка через `tonapi.io` (`total_supply = 1 000 000 PRST`, `holders_count = 1`)
 - [x] Выложен `logo-256.png` на `https://malinkin.pro/images/prosto-logo-256.png` (`HTTP/2 200 image/png`), обновлён в метаданных
 - [x] Выполнен `Revoke Ownership` (подтверждено `mintable = false`, поле `admin` отсутствует; tx `6a763fe252ee1af5aaa3f2c9e7fd2d5cff5e0084f4409e3e4dfab30874ea1afa`)
-- [ ] Разнести доли по 4 открытым адресам (40 / 30 / 20 / 10) и записать их в `README.md`
+- [x] Доли распределены по 4 открытым адресам (40 / 30 / 20 / 10) и записаны в `README.md` и `web/index.html`
 
 ## Этап 4 — Telegram-бот сообщества и визитка
 - [x] Написан бот `bot/` на Python 3 + SQLite (привязка адреса, баланс, клубный пропуск, заявки на раздачу, `/stats`)

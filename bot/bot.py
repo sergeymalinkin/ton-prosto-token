@@ -405,6 +405,8 @@ def run_polling() -> None:
                 message = upd.get("message")
                 if not message or "text" not in message:
                     continue
+                if message.get("chat", {}).get("type") != "private":
+                    continue
                 user = message.get("from", {})
                 uid = user["id"]
                 chat_id = message["chat"]["id"]
